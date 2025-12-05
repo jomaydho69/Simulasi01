@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulasi Asesmen Online</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f0f3f7;margin:0;padding:0;}
+header{background:#002e63;color:white;padding:15px;text-align:center;font-size:22px;}
+.container{max-width:900px;margin:auto;padding:20px;}
+.box{background:white;padding:20px;border-radius:12px;margin-bottom:20px;box-shadow:0 2px 6px rgba(0,0,0,0.15);}
+input,textarea,select{width:100%;padding:10px;margin:5px 0 15px;border-radius:8px;border:1px solid #ccc;}
+button{padding:10px 20px;border:none;border-radius:8px;background:#0066ff;color:white;cursor:pointer;margin:5px 0;}
+button:hover{background:#004acc;}
+.hidden{display:none;}
+.preview-box{background:#eef2f7;padding:15px;border-radius:8px;margin-top:10px;}
+.option-preview{padding:8px;border-radius:5px;margin:4px 0;background:#fff;}
+.correct{background:#c7ffc7 !important;}
+.logout{background:#ff3333 !important;}
+</style>
+</head>
+<body>
+
+<header>Simulasi Asesmen Online - Guru & Siswa</header>
+<div class="container">
+
+<!-- PILIH MODE -->
+<div id="chooseMode" class="box">
+    <h2>Pilih Mode</h2>
+    <button onclick="showLogin('guru')">Login Guru</button>
+    <button onclick="showLogin('siswa')">Login Siswa</button>
+</div>
+
+<!-- LOGIN -->
+<div id="loginBox" class="box hidden">
+    <h2 id="loginTitle"></h2>
+    <input id="loginUser" placeholder="User / NIS">
+    <input id="loginPass" type="password" placeholder="Password">
+    <button onclick="processLogin()">Masuk</button>
+    <button onclick="backToMenu()">Kembali</button>
+</div>
+
+<!-- PANEL GURU -->
+<div id="panelGuru" class="box hidden">
+    <h2>Mode Guru</h2>
+    <button onclick="switchGuruTab('edit')">Input/Edit Soal</button>
+    <button onclick="switchGuruTab('preview')">Preview Soal</button>
+    <button onclick="switchGuruTab('koreksi')">Koreksi Jawaban</button>
+    <button class="logout" onclick="logout()">Logout</button>
+    <div id="guruContent"></div>
+</div>
+
+<!-- PANEL SISWA -->
+<div id="panelSiswa" class="box hidden">
+    <h2>Mode Siswa</h2>
+    <div id="soalContainer"></div>
+    <button id="btnSimpanJawaban" class="hidden" onclick="simpanJawaban()">Simpan Jawaban JSON</button>
+    <button id="btnKirimWA" class="hidden" onclick="kirimWA()">Kirim ke WA Guru</button>
+    <button class="logout" onclick="logout()">Logout</button>
+</div>
+
+</div>
+
+<script>
+// ===== LOGIN =====
+let mode="";
+let guruPass="guru123";
+let siswaPass="murid123";
+let namaSiswa="";
+let soal = JSON.parse(localStorage.getItem('soalSimpel')) || [
+    {soal:"Contoh soal 1?",A:"A1",B:"B1",C:"C1",D:"D1",correct:"A"},
+    {soal:"Contoh soal 2?",A:"A2",B:"B2",C:"C2",D:"D2",correct:"B"}
+];
+localStorage.setItem('soalSimpel', JSON.stringify(soal));
+
+function showLogin(m){
+    mode=m;
+    document.getElementById("chooseMode").classList.add("hidden");
+    document.getElementById("loginBox").classList.remove("hidden");
+    document.getElementById("loginTitle").innerText = m==="guru"?"Login Guru":"Login Siswa";
+}
+
+function processLogin(){
+    let u=document.getElementById("loginUser").value.trim();
+    let p=document.getElementById("loginPass").value.trim();
+    if(mode==="guru"){
+        if(p===guruPass){
+            document.getElementById("loginBox").classList.add("hidden");
+            document.getElementById("panelGuru").classList.remove("hidden");
+            switchGuruTab('edit');
+        }else alert("Password guru salah!");
+    }
+    if(mode==="siswa"){
+        if(p===siswaPass){
+            namaSiswa=u;
+            document.getElementById("loginBox").classList.add("hidden");
+            document.getElementById("panelSiswa").classList.remove("hidden");
+            tampilkanSoalSiswa();
+        }else alert("Password siswa salah!");
+    }
+}
+
+function backToMenu(){ document.getElementById("loginBox").classList.add("hidden"); document.getElementById("chooseMode").classList.remove("hidden"); }
+function logout(){ location.reload(); }
+
+// ===== GURU =====
+let guruContent=document.getElementById("guruContent");
+function switchGuruTab(tab){
+    if(tab==="edit") tampilEditGuru();
+    if(tab==="preview") tampilPreviewGuru();
+    if(tab==="koreksi") tampilKoreksiGuru();
+}
+
+function tampilEditGuru(){
+    guruContent.innerHTML=`
+        <h3>Input Soal</h3>
+        <textarea id="qSoal" placeholder="Pertanyaan..."></textarea>
+        <input id="qA" placeholder="Pilihan A">
+        <input id="qB" placeholder="Pilihan B">
+        <input id="qC" placeholder="Pilihan C">
+        <input id="qD" placeholder="Pilihan D">
+        <select id="qCorrect">
+            <option value="A">A</option><option value="B">B</option>
+            <option value="C">C</option><option value="D">D</option>
+        </select>
+        <button onclick="tambahSoal()">Tambah Soal</button>
+        <h3>Daftar Soal</h3><div id="listSoal"></div>
+    `;
+    renderListGuru();
+}
+
+function tambahSoal(){
+    let qSoal=document.getElementById("qSoal").value.trim();
+    let qA=document.getElementById("qA").value.trim();
+    let qB=document.getElementById("qB").value.trim();
+    let qC=document.getElementById("qC").value.trim();
+    let qD=document.getElementById("qD").value.trim();
+    let qCorrect=document.getElementById("qCorrect").value;
+    if(!qSoal || !qA || !qB || !qC || !qD){ alert("Semua field harus diisi!"); return;}
+    soal.push({soal:qSoal,A:qA,B:qB,C:qC,D:qD,correct:qCorrect});
+    localStorage.setItem('soalSimpel', JSON.stringify(soal));
+    renderListGuru();
+}
+
+function renderListGuru(){
+    let out="";
+    soal.forEach((s,i)=>{ out+=`<div class='preview-box'><b>${i+1}. ${s.soal}</b><br>A:${s.A} B:${s.B} C:${s.C} D:${s.D} <b>Kunci:${s.correct}</b></div>`; });
+    document.getElementById("listSoal").innerHTML=out;
+}
+
+function tampilPreviewGuru(){
+    soal = JSON.parse(localStorage.getItem('soalSimpel')) || [];
+    if(!soal.length){ alert("Belum ada soal!"); return;}
+    let out="<h3>Preview Soal</h3>";
+    soal.forEach((s,i)=>{
+        out+=`<div class="preview-box">
+            <b>${i+1}. ${s.soal}</b><br>
+            <div class="option-preview ${s.correct==='A'?'correct':''}">A. ${s.A}</div>
+            <div class="option-preview ${s.correct==='B'?'correct':''}">B. ${s.B}</div>
+            <div class="option-preview ${s.correct==='C'?'correct':''}">C. ${s.C}</div>
+            <div class="option-preview ${s.correct==='D'?'correct':''}">D. ${s.D}</div>
+        </div>`;
+    });
+    guruContent.innerHTML=out;
+}
+
+// ==== KOREKSI JSON GURU ====
+function tampilKoreksiGuru(){
+    guruContent.innerHTML=`
+        <h3>Koreksi Jawaban Siswa</h3>
+        <input type="file" id="fileJawaban">
+        <button onclick="koreksiFile()">Koreksi</button>
+        <div id="hasilKoreksi"></div>
+    `;
+}
+
+function koreksiFile(){
+    let file = document.getElementById("fileJawaban").files[0];
+    if(!file){ alert("Pilih file JSON jawaban siswa!"); return; }
+    
+    let reader = new FileReader();
+    reader.onload = function(e){
+        try {
+            let data = JSON.parse(e.target.result);
+            koreksiJawaban(data);
+        } catch(err){
+            alert("File JSON tidak valid!");
+        }
+    };
+    reader.readAsText(file);
+}
+
+function koreksiJawaban(data){
+    soal = JSON.parse(localStorage.getItem('soalSimpel')) || [];
+    if(soal.length === 0){ alert("Belum ada soal di sistem!"); return; }
+
+    let out = `<h3>Koreksi Jawaban: ${data.nama || "Siswa"}</h3>`;
+    let benar = 0;
+
+    data.jawaban.forEach((jawab,i)=>{
+        let kunci = soal[i]?.correct || "-";
+        let status = jawab === kunci ? "? Benar" : "? Salah";
+        if(jawab === kunci) benar++;
+        out += `<div class="preview-box ${jawab===kunci?"correct":""}">
+            <b>Soal ${i+1}</b><br>
+            Jawaban siswa: ${jawab}<br>
+            Kunci: ${kunci}<br>
+            <b>${status}</b>
+        </div>`;
+    });
+
+    out += `<h3>Skor Akhir: ${benar} / ${soal.length}</h3>`;
+    document.getElementById("hasilKoreksi").innerHTML = out;
+}
+
+// ===== SISWA =====
+function tampilkanSoalSiswa(){
+    soal = JSON.parse(localStorage.getItem('soalSimpel')) || [];
+    if(!soal.length){ alert("Belum ada soal dari guru!"); return;}
+    let container=document.getElementById("soalContainer");
+    let html="";
+    soal.forEach((s,i)=>{
+        html+=`<div class="box">
+            <b>${i+1}. ${s.soal}</b><br>
+            <label><input type="radio" name="q${i}" value="A"> A. ${s.A}</label><br>
+            <label><input type="radio" name="q${i}" value="B"> B. ${s.B}</label><br>
+            <label><input type="radio" name="q${i}" value="C"> C. ${s.C}</label><br>
+            <label><input type="radio" name="q${i}" value="D"> D. ${s.D}</label>
+        </div>`;
+    });
+    container.innerHTML=html;
+    document.getElementById("btnSimpanJawaban").classList.remove("hidden");
+    document.getElementById("btnKirimWA").classList.remove("hidden");
+}
+
+function simpanJawaban(){
+    let jawaban=[];
+    soal.forEach((_,i)=>{
+        let sel=document.querySelector(`input[name="q${i}"]:checked`);
+        jawaban.push(sel?sel.value:"-");
+    });
+    let data={nama:namaSiswa,jawaban:jawaban};
+    let a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+    a.download=`jawaban_${namaSiswa}.json`;
+    a.click();
+    alert("Jawaban berhasil disimpan!");
+}
+
+// ===== KIRIM WA =====
+function kirimWA(){
+    let nomorGuru = prompt("Masukkan nomor WhatsApp guru (contoh: 6281234567890):");
+    if(!nomorGuru) return;
+
+    let jawaban=[];
+    soal.forEach((_,i)=>{
+        let sel=document.querySelector(`input[name="q${i}"]:checked`);
+        jawaban.push(sel?sel.value:"-");
+    });
+
+    let data={nama:namaSiswa,jawaban:jawaban};
+    let pesan = encodeURIComponent("Jawaban Siswa:\n" + JSON.stringify(data,null,2));
+
+    let waURL = `https://wa.me/${nomorGuru}?text=${pesan}`;
+    window.open(waURL,'_blank');
+}
+</script>
+
+</body>
+</html>
